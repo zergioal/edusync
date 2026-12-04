@@ -42,6 +42,10 @@ const ROJO_FONDO  = ARGB('FDE7E7')
 const ROJO_TEXTO  = ARGB('B91C1C')
 const VERDE_FONDO = ARGB('E2F5E9')
 const VERDE_TEXTO = ARGB('15803D')
+// Encabezado "neutro" (N°, Apellidos, Nota Extra, Total, Escala) del registro — fondo clarito en
+// vez de un relleno oscuro, para ahorrar tinta al imprimir.
+const GRIS_HEADER_FONDO = ARGB('E5E7EB')
+const GRIS_HEADER_TEXTO = ARGB('1F2937')
 
 const BORDE_FINO: Partial<ExcelJS.Borders> = {
   top:    { style: 'thin', color: { argb: GRIS_BORDE } },
@@ -94,12 +98,14 @@ function escribirEncabezadoReporte(ws: ExcelJS.Worksheet, titulo: string, subtit
 }
 
 /** Aplica el estilo de encabezado (fondo azul, texto blanco) a una fila ya agregada — o, para
- *  alguna columna puntual (ej. el grupo de una dimensión), el color que indique `coloresCol`. */
-function estilizarFilaEncabezado(fila: ExcelJS.Row, numCols: number, coloresCol?: Map<number, string>) {
+ *  alguna columna puntual (ej. el grupo de una dimensión), el fondo claro + texto de color que
+ *  indique `coloresCol` (usado por el registro, para no cubrir toda la cabecera de tinta oscura). */
+function estilizarFilaEncabezado(fila: ExcelJS.Row, numCols: number, coloresCol?: Map<number, { fondo: string; texto: string }>) {
   for (let c = 1; c <= numCols; c++) {
     const cell = fila.getCell(c)
-    cell.font = { bold: true, size: 10, color: { argb: BLANCO } }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: coloresCol?.get(c) ?? AZUL } }
+    const estilo = coloresCol?.get(c)
+    cell.font = { bold: true, size: 10, color: { argb: estilo?.texto ?? BLANCO } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: estilo?.fondo ?? AZUL } }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     cell.border = BORDE_FINO
   }
@@ -402,7 +408,9 @@ export async function generateRegistroMateriaExcel(data: RegistroMateriaExcelDat
   const colExtra  = col; headerRow1.push('Nota Extra'); headerRow2.push(''); col++
   const colTotal  = col; headerRow1.push('Total');      headerRow2.push(''); col++
   const colEscala = col; headerRow1.push('Escala');     headerRow2.push(''); col++
-  const numCols = col
+  // `col` ya quedó un paso después de la última columna real (Escala) — numCols es esa misma,
+  // no la siguiente (si no, queda una columna fantasma sin encabezado pero con estilo de fondo).
+  const numCols = colEscala
 
   escribirEncabezadoReporte(
     ws, `Registro – ${data.materia} (${data.campo})`,
@@ -411,22 +419,26 @@ export async function generateRegistroMateriaExcel(data: RegistroMateriaExcelDat
   )
   // Un color por dimensión en su fila de grupo (fila 1) — el PROM. de esa dimensión lleva el
   // mismo color, así se nota de un vistazo a qué dimensión pertenece cada bloque de columnas.
-  const coloresGrupo = new Map<number, string>()
+  // Fondo clarito + texto de color (no relleno oscuro) para ahorrar tinta al imprimir; las
+  // columnas neutras (N°, Apellidos, Nota Extra, Total, Escala) llevan un gris clarito.
+  const coloresGrupo = new Map<number, { fondo: string; texto: string }>()
   rangosDimension.forEach((rg, i) => {
-    const color = colorDimension(i).oscuro
-    for (let c = rg.inicio; c <= rg.prom; c++) coloresGrupo.set(c, color)
+    const { claro, oscuro } = colorDimension(i)
+    for (let c = rg.inicio; c <= rg.prom; c++) coloresGrupo.set(c, { fondo: claro, texto: oscuro })
   })
+  for (const c of [1, 2, colExtra, colTotal, colEscala]) coloresGrupo.set(c, { fondo: GRIS_HEADER_FONDO, texto: GRIS_HEADER_TEXTO })
   const filaEnc1 = ws.addRow(headerRow1)
   const filaEnc2 = ws.addRow(headerRow2)
   estilizarFilaEncabezado(filaEnc1, numCols, coloresGrupo)
-  estilizarFilaEncabezado(filaEnc2, numCols)
+  estilizarFilaEncabezado(filaEnc2, numCols, coloresGrupo)
   // Los nombres de indicador van en vertical (igual que la planilla web y el PDF) con un fondo
   // clarito del color de su dimensión — si no, con muchos indicadores la fila queda carísima.
   rangosDimension.forEach((rg, i) => {
-    const colorClaro = colorDimension(i).claro
-    for (let c = rg.inicio; c <= rg.fin; c++) estilizarCeldaIndicadorVertical(filaEnc2.getCell(c), colorClaro)
+    const { claro, oscuro } = colorDimension(i)
+    for (let c = rg.inicio; c <= rg.fin; c++) estilizarCeldaIndicadorVertical(filaEnc2.getCell(c), claro)
     const celdaProm = filaEnc2.getCell(rg.prom)
-    celdaProm.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colorDimension(i).oscuro } }
+    celdaProm.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: claro } }
+    celdaProm.font = { bold: true, size: 10, color: { argb: oscuro } }
   })
   filaEnc2.height = 90
   ws.mergeCells(filaEnc1.number, 1, filaEnc2.number, 1)
@@ -528,8 +540,12 @@ export async function generateRegistroResumenExcel(data: RegistroMateriaExcelDat
     `${data.nivel} ${data.grado} "${data.paralelo}" – Trimestre ${data.trimestre} – Gestión ${data.anno} – Prof. ${data.docente}`,
     numCols,
   )
-  const coloresGrupo = new Map<number, string>()
-  data.dimensiones.forEach((_d, i) => coloresGrupo.set(3 + i, colorDimension(i).oscuro))
+  const coloresGrupo = new Map<number, { fondo: string; texto: string }>()
+  data.dimensiones.forEach((_d, i) => {
+    const { claro, oscuro } = colorDimension(i)
+    coloresGrupo.set(3 + i, { fondo: claro, texto: oscuro })
+  })
+  for (const c of [1, 2, colExtra, colTotal, colEscala]) coloresGrupo.set(c, { fondo: GRIS_HEADER_FONDO, texto: GRIS_HEADER_TEXTO })
   const filaEnc = ws.addRow(headerRow)
   estilizarFilaEncabezado(filaEnc, numCols, coloresGrupo)
 

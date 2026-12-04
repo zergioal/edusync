@@ -18,7 +18,7 @@ export interface DatosRegistroMateria {
     id:          string
     nombre:      string
     puntaje_max: number
-    indicadores: Array<{ id: string; nombre: string }>
+    indicadores: Array<{ id: string; nombre: string; fecha_aplicacion: Date }>
   }>
   estudiantes: Array<{
     nombre:    string
@@ -71,16 +71,31 @@ export function generarHTMLRegistroMateria(d: DatosRegistroMateria, hoja: 'carta
     <col style="width:${PCT_ESCALA}%">
   </colgroup>`
 
-  const groupHeader = d.dimensiones.map((dim, i) =>
-    `<th colspan="${dim.indicadores.length + 1}" style="background:${colorDimension(i).oscuro};color:#fff;padding:4px 2px;font-size:9px;text-align:center;">${dim.nombre} <span style="font-weight:normal;">/ ${dim.puntaje_max}pts</span></th>`
-  ).join('')
+  // Fondos claros + texto de color en vez de rellenos oscuros — mismo criterio visual, pero
+  // sin cubrir toda la cabecera de tinta saturada al imprimir.
+  const groupHeader = d.dimensiones.map((dim, i) => {
+    const { oscuro, claro } = colorDimension(i)
+    return `<th colspan="${dim.indicadores.length + 1}" style="background:${claro};color:${oscuro};padding:4px 2px;font-size:9px;font-weight:bold;text-align:center;border-bottom:2px solid ${oscuro};">${dim.nombre} <span style="font-weight:normal;">/ ${dim.puntaje_max}pts</span></th>`
+  }).join('')
+
+  // Formateo manual (no Intl/toLocaleDateString): el ICU de "es-BO" no siempre rellena con
+  // cero en este entorno — mejor no depender de datos de localización para algo tan simple.
+  const fechaCorta = (f: Date) => {
+    const fecha = new Date(f)
+    return `${String(fecha.getUTCDate()).padStart(2, '0')}/${String(fecha.getUTCMonth() + 1).padStart(2, '0')}`
+  }
 
   const indicHeader = d.dimensiones.map((dim, i) => {
     const { oscuro, claro } = colorDimension(i)
-    const cols = dim.indicadores.map(ind =>
-      `<th style="background:${claro};color:#374151;padding:3px 1px;font-size:7px;overflow:hidden;word-break:break-word;writing-mode:vertical-rl;transform:rotate(180deg);height:70px;">${ind.nombre}</th>`
+    const cols = dim.indicadores.map(ind => `
+      <th style="background:${claro};color:#374151;padding:3px 1px;font-size:7px;height:78px;">
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;">
+          <div style="writing-mode:vertical-rl;transform:rotate(180deg);overflow:hidden;word-break:break-word;flex:1;">${ind.nombre}</div>
+          <div style="font-size:6px;font-weight:normal;color:#6B7280;white-space:nowrap;">${fechaCorta(ind.fecha_aplicacion)}</div>
+        </div>
+      </th>`
     ).join('')
-    return `${cols}<th style="background:${oscuro};color:#fff;padding:3px;font-size:8px;font-weight:bold;">PROM.</th>`
+    return `${cols}<th style="background:${claro};color:${oscuro};padding:3px;font-size:8px;font-weight:bold;border-top:2px solid ${oscuro};">PROM.</th>`
   }).join('')
 
   const filaHTML = (est: DatosRegistroMateria['estudiantes'][number], nro: number) => {
@@ -107,12 +122,12 @@ export function generarHTMLRegistroMateria(d: DatosRegistroMateria, hoja: 'carta
     ${colgroup}
     <thead>
       <tr>
-        <th rowspan="2" style="background:${AZUL};color:#fff;padding:4px;font-size:9px;">N°</th>
-        <th rowspan="2" style="background:${AZUL};color:#fff;padding:4px;font-size:9px;text-align:left;">Apellidos y Nombres</th>
+        <th rowspan="2" style="background:#E5E7EB;color:${AZUL};padding:4px;font-size:9px;font-weight:bold;border-bottom:2px solid ${AZUL};">N°</th>
+        <th rowspan="2" style="background:#E5E7EB;color:${AZUL};padding:4px;font-size:9px;font-weight:bold;text-align:left;border-bottom:2px solid ${AZUL};">Apellidos y Nombres</th>
         ${groupHeader}
-        <th rowspan="2" style="background:#4338CA;color:#fff;padding:4px;font-size:8px;">Nota<br/>Extra</th>
-        <th rowspan="2" style="background:#111827;color:#fff;padding:4px;font-size:9px;">Total</th>
-        <th rowspan="2" style="background:#111827;color:#fff;padding:4px;font-size:9px;">Escala</th>
+        <th rowspan="2" style="background:#E0E7FF;color:#4338CA;padding:4px;font-size:8px;font-weight:bold;border-bottom:2px solid #4338CA;">Nota<br/>Extra</th>
+        <th rowspan="2" style="background:#E5E7EB;color:#111827;padding:4px;font-size:9px;font-weight:bold;border-bottom:2px solid #111827;">Total</th>
+        <th rowspan="2" style="background:#E5E7EB;color:#111827;padding:4px;font-size:9px;font-weight:bold;border-bottom:2px solid #111827;">Escala</th>
       </tr>
       <tr>
         ${indicHeader}

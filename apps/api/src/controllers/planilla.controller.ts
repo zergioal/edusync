@@ -40,7 +40,7 @@ export class PlanillaController {
       trimestre: trimestre?.numero ?? 0,
       dimensiones: data.dimensiones.map(d => ({
         id: d.id, nombre: d.nombre, puntaje_max: d.puntaje_max,
-        indicadores: d.indicadores.map(i => ({ id: i.id, nombre: i.nombre })),
+        indicadores: d.indicadores.map(i => ({ id: i.id, nombre: i.nombre, fecha_aplicacion: i.fecha_aplicacion })),
       })),
       estudiantes: data.estudiantes,
     }
