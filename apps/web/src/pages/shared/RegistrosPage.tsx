@@ -11,6 +11,7 @@ import { Spinner, Badge } from '@edusync/ui'
 import { Icon } from '../../components/ui/Icon'
 import { BackButton } from '../../components/ui/BackButton'
 import { ExportarButton, type ExportOpcion } from '../../components/ui/ExportarButton'
+import { FloatingScrollbar } from '../../components/ui/FloatingScrollbar'
 import { ResumenAprobacion } from '../../components/planilla/ResumenAprobacion'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -107,6 +108,7 @@ function PlanillaLectura({ asignacionId, onBack }: { asignacionId: string; onBac
   const [dlState,     setDlState]     = useState<'idle' | TipoExportRegistro>('idle')
   const [hoja,        setHoja]        = useState<TipoHoja>('carta')
   const { data, loading, error } = usePlanilla(asignacionId, trimestreId || undefined)
+  const tablaScrollRef = useRef<HTMLDivElement>(null)
 
   // Al primer cargar (sin trimestre_id, para conocer la lista de trimestres de
   // la gestión) seleccionamos el trimestre activo automáticamente — mismo
@@ -303,7 +305,7 @@ function PlanillaLectura({ asignacionId, onBack }: { asignacionId: string; onBac
       </div>
 
       {/* ── TABLA — desde sm hacia arriba, con el detalle completo por indicador ── */}
-      <div className="hidden sm:block overflow-x-auto rounded-xl border border-border shadow-sm">
+      <div ref={tablaScrollRef} className="hidden sm:block overflow-x-auto rounded-xl border border-border shadow-sm">
         <table className="min-w-max text-sm border-collapse">
           <thead>
             <tr>
@@ -414,6 +416,7 @@ function PlanillaLectura({ asignacionId, onBack }: { asignacionId: string; onBac
           </tbody>
         </table>
       </div>
+      <FloatingScrollbar targetRef={tablaScrollRef} />
 
       {!esEspecial && <ResumenAprobacion estudiantes={estudiantes} />}
 
