@@ -63,6 +63,14 @@ const DIMENSION_LABELS: Record<string, string> = {
 }
 const labelDimension = (nombre: string) => DIMENSION_LABELS[nombre] ?? nombre
 
+/** dd/mm sin depender de Intl/toLocaleDateString — el ICU de "es-BO" no siempre rellena con
+ *  cero en todos los entornos (confirmado en el PDF del registro: devolvía "3/2" en vez de
+ *  "03/02"). `fecha_aplicacion` es un @db.Date (medianoche UTC), por eso se lee en UTC. */
+const fechaCorta = (f: Date) => {
+  const fecha = new Date(f)
+  return `${String(fecha.getUTCDate()).padStart(2, '0')}/${String(fecha.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
 /** Un color por dimensión — mismo azul/verde/ámbar/morado que ya usa la planilla del docente
  *  en la web (DIM_HEADER_BG: bg-blue-600/emerald-600/amber-600/purple-600), para que el registro
  *  en Excel y PDF se vean como parte de la misma planilla. */
@@ -365,7 +373,7 @@ export interface RegistroMateriaExcelData {
     id:          string
     nombre:      string
     puntaje_max: number
-    indicadores: Array<{ id: string; nombre: string }>
+    indicadores: Array<{ id: string; nombre: string; fecha_aplicacion: Date }>
   }>
   estudiantes: Array<{
     nombre:    string
@@ -398,7 +406,11 @@ export async function generateRegistroMateriaExcel(data: RegistroMateriaExcelDat
   let col = 3
   for (const dim of data.dimensiones) {
     const inicio = col
-    for (const ind of dim.indicadores) { headerRow1.push(labelDimension(dim.nombre)); headerRow2.push(ind.nombre); col++ }
+    for (const ind of dim.indicadores) {
+      headerRow1.push(labelDimension(dim.nombre))
+      headerRow2.push(`${ind.nombre} (${fechaCorta(ind.fecha_aplicacion)})`)
+      col++
+    }
     const tieneIndicadores = col > inicio
     const fin = col - 1
     headerRow1.push(labelDimension(dim.nombre)); headerRow2.push('PROM.')
@@ -440,7 +452,8 @@ export async function generateRegistroMateriaExcel(data: RegistroMateriaExcelDat
     celdaProm.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: claro } }
     celdaProm.font = { bold: true, size: 10, color: { argb: oscuro } }
   })
-  filaEnc2.height = 90
+  // Un poco más alta que antes: el nombre del indicador ahora lleva la fecha de aplicación.
+  filaEnc2.height = 105
   ws.mergeCells(filaEnc1.number, 1, filaEnc2.number, 1)
   ws.mergeCells(filaEnc1.number, 2, filaEnc2.number, 2)
   ws.mergeCells(filaEnc1.number, colExtra, filaEnc2.number, colExtra)
